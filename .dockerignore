@@ -1,0 +1,7 @@
+.git
+**/node_modules
+**/dist
+**/__pycache__
+.env
+.data
+.netlify

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.data/
+__pycache__/
+*.pyc
+.netlify/
+.pytest_cache/

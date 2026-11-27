@@ -1,0 +1,5 @@
+fastapi==0.165.0
+uvicorn==0.54.0
+yt-dlp==2026.11.23
+certifi==2026.11.20
+httpx==0.29.0

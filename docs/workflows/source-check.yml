@@ -1,0 +1,27 @@
+name: Remote media check
+on:
+  workflow_dispatch:
+    inputs:
+      pin:
+        description: ID of an owner-approved public video pin
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      TEST_POST: https://ru.pinterest.com/pin/${{ inputs.pin }}/
+      REDZSAVE_APPROVED_POSTS: pinterest/${{ inputs.pin }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install -r backend/requirements.txt
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: |
+          python -m uvicorn backend.main:app --no-access-log > /tmp/redzsave.log 2>&1 &
+          python tests/remote_smoke.py
