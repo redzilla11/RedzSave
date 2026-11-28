@@ -290,6 +290,30 @@ def public_post(source, url, folder, limit, max_duration):
     raise SourceError("no_public_mp4")
 
 
+def vk_clip(source, url, folder, limit, max_duration):
+    owner, clip = urlsplit(url).path.strip("/").removeprefix("clip").split("_", 1)
+    page = text_data(source, url, 6000000).decode("utf-8", "replace")
+    for record in re.finditer(r'"type"\s*:\s*"short_video_full"\s*,\s*"item"\s*:\s*', page):
+        try:
+            item, _ = json.JSONDecoder().raw_decode(page, record.end())
+        except ValueError:
+            continue
+        if str(item.get("owner_id")) != owner or str(item.get("id")) != clip:
+            continue
+        if (item.get("access") or {}).get("can_download") is not True:
+            raise SourceError("download_disabled")
+        if not 0 < float(item.get("duration_seconds", 0)) <= max_duration:
+            raise LimitError()
+        files = item.get("files") or {}
+        for label in ("mp4_720", "mp4_480", "mp4_360", "mp4_240", "mp4_144"):
+            media = files.get(label)
+            if isinstance(media, str) and media.startswith("https://"):
+                duration, options = direct(source, media, folder, limit, max_duration)
+                return item.get("description") or "VK Clips " + clip, duration, options
+        raise SourceError("no_public_mp4")
+    raise SourceError("metadata_unavailable")
+
+
 def authorized(source, url, folder, limit, max_duration):
     """Operator records bind reviewed rights and a source export to one public post."""
     url = resolved_page(source, url)
@@ -387,7 +411,9 @@ def extracted(source, url, limit, max_duration):
 
 
 def analyze(source, url, folder, limit, max_duration):
-    if source.slug in ("tiktok", "pinterest"):
+    if source.slug == "vkclips":
+        title, duration, options = vk_clip(source, url, folder, limit, max_duration)
+    elif source.slug in ("tiktok", "pinterest"):
         title, duration, options = public_post(source, url, folder, limit, max_duration)
     elif source.slug == "commons":
         title, duration, options = commons(source, url, folder, limit, max_duration)

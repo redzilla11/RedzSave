@@ -29,8 +29,8 @@ SOURCES = (
     Source("tiktok", "TikTok", ("www.tiktok.com", "tiktok.com", "vm.tiktok.com", "vt.tiktok.com"),
            r"/(?:@[\w.-]+/video/\d+|t/[\w-]+|[A-Za-z0-9]+?)/?", ("tiktok.com", "tiktokv.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com"), "TikTok"),
     Source("pinterest", "Pinterest", ("pinterest.com", "www.pinterest.com", "ru.pinterest.com", "pin.it"), r"/(?:pin/(?:[\w-]+--)?\d+|[A-Za-z0-9]+)/?", ("pinterest.com", "pinimg.com", "pin.it"), "Pinterest"),
-    Source("vkvideo", "VK Video", ("vk.com", "www.vk.com", "m.vk.com", "vkvideo.ru", "www.vkvideo.ru"), r"/video-?\d+_\d+/?", ("vk.com", "vkvideo.ru", "userapi.com", "vkuser.net", "vk-cdn.net"), "VK"),
-    Source("vkclips", "VK Clips", ("vk.com", "www.vk.com", "m.vk.com", "vkvideo.ru", "www.vkvideo.ru"), r"/clip-?\d+_\d+/?", ("vk.com", "vkvideo.ru", "userapi.com", "vkuser.net", "vk-cdn.net"), "VK"),
+    Source("vkvideo", "VK Video", ("vk.com", "www.vk.com", "m.vk.com", "m.vk.ru", "vkvideo.ru", "www.vkvideo.ru"), r"/video-?\d+_\d+/?", ("vk.com", "m.vk.ru", "vkvideo.ru", "userapi.com", "vkuser.net", "vk-cdn.net", "okcdn.ru"), "VK"),
+    Source("vkclips", "VK Clips", ("vk.com", "www.vk.com", "m.vk.com", "m.vk.ru", "vkvideo.ru", "www.vkvideo.ru"), r"/clip-?\d+_\d+/?", ("vk.com", "m.vk.ru", "vkvideo.ru", "userapi.com", "vkuser.net", "vk-cdn.net", "okcdn.ru"), "VK"),
     Source("youtube", "YouTube", ("www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"), r"/(?:watch|shorts/[\w-]{11}|[\w-]{11})/?", ("youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "youtubei.googleapis.com"), "Youtube"),
     Source("instagram", "Instagram", ("instagram.com", "www.instagram.com"), r"/reel/[\w-]+/?", ("instagram.com", "cdninstagram.com", "fbcdn.net"), "Instagram"),
     Source("reddit", "Reddit", ("www.reddit.com", "reddit.com", "old.reddit.com"), r"/r/\w+/comments/[a-z0-9]+(?:/[\w-]+)?/?", ("reddit.com", "redd.it", "redditmedia.com"), "Reddit"),
@@ -87,9 +87,9 @@ def platform(url):
 
 
 def enabled_platforms():
-    requested = os.environ.get("REDZSAVE_PLATFORMS", "pinterest").split(",")
+    requested = os.environ.get("REDZSAVE_PLATFORMS", "pinterest,vkclips").split(",")
     return [s.name for s in SOURCES if s.slug in requested and
-            (s.slug in ("pinterest", "tiktok", "commons", "mdn") or os.environ.get("REDZSAVE_AUTHORIZED_MEDIA"))]
+            (s.slug in ("pinterest", "tiktok", "vkclips", "commons", "mdn") or os.environ.get("REDZSAVE_AUTHORIZED_MEDIA"))]
 
 
 def allowed_destination(url, source):
@@ -111,7 +111,11 @@ def public_addresses(host):
 
 
 def connect(host):
-    context = ssl.create_default_context()
+    if os.name == "nt":
+        import truststore
+        context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    else:
+        context = ssl.create_default_context()
     last = OSError("No reachable address")
     for family, kind, protocol, _, addr in public_addresses(host):
         sock = socket.socket(family, kind, protocol)
@@ -167,4 +171,6 @@ def read_limited(r, limit):
     if len(data) > limit:
         raise LimitError()
     return data
+
+
 

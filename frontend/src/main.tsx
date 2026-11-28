@@ -12,12 +12,20 @@ function save(key:string,value:unknown){try{localStorage.setItem(key,JSON.string
 function App(){
  const [en,E]=useState(()=>read("rz-en",false)),[light,L]=useState(()=>read("rz-light",false));
  const t=(ru:string,eng:string)=>en?eng:ru;
- const [url,U]=useState(""),[page,P]=useState(""),[hist,H]=useState<Entry[]>(()=>read("rz-history",[])),[names,N]=useState<string[]>([]),[option,O]=useState(""),[notice,S]=useState(""),[online,B]=useState(navigator.onLine);
+ const [url,U]=useState(""),[page,P]=useState(""),[hist,H]=useState<Entry[]>(()=>read("rz-history",[])),[names,N]=useState<string[]>([]),[option,O]=useState(""),[health,API]=useState("checking"),[notice,S]=useState(""),[online,B]=useState(navigator.onLine);
  const input=useRef<HTMLInputElement>(null),dialog=useRef<HTMLDialogElement>(null);
  const d=useDownload((info:Info,fmt:string,url:string)=>H(old=>{const next=[{title:info.title,url,fmt,date:new Date().toISOString()},...old].slice(0,25);save("rz-history",next);return next}));
  useEffect(()=>{document.documentElement.dataset.theme=light?"light":"dark";document.documentElement.lang=en?"en":"ru";save("rz-light",light);save("rz-en",en)},[en,light]);
  useEffect(()=>{const update=()=>B(navigator.onLine);window.addEventListener("offline",update);window.addEventListener("online",update);return()=>{window.removeEventListener("offline",update);window.removeEventListener("online",update)}},[]);
- useEffect(()=>{if(online)void request("/health",AbortSignal.timeout(90000)).then(x=>N(x.platforms.filter((n:string)=>!["MDN","Wikimedia Commons"].includes(n)))).catch(()=>N([]))},[online]);
+ useEffect(()=>{
+   if(!online)return;
+   let active=true;
+   request("/health",AbortSignal.timeout(90000)).then(x=>{
+     if(!active)return;
+     N(x.platforms.filter((n:string)=>!["MDN","Wikimedia Commons"].includes(n)));API("ready");
+   }).catch(()=>{if(active){N([]);API("down")}});
+   return ()=>{active=false};
+ },[online]);
  useEffect(()=>{if(page)dialog.current?.showModal();else dialog.current?.close()},[page]);
  const info=d.job?.info, opts=info?.options||[], pick=opts.find(x=>x.id===option)||opts[0];
  function edit(v:string){d.reset();U(v);S("");O("")}
@@ -29,7 +37,7 @@ function App(){
  <motion.section initial={{opacity:0,y:6}} animate={{opacity:1,y:0}} className="panel"><div className="paneltitle"><span className="iconbox"><ArrowDownToLine/></span><h2>{t("Новая загрузка","New download")}</h2><span className="formats">MP4 / WEBM / MP3</span></div>
  <form onSubmit={e=>{e.preventDefault();S("");if(!url.trim()){input.current?.focus();return}void d.analyze(url.trim())}}><div className="input"><Link2/><input ref={input} aria-label={t("Ссылка на видео","Video link")} placeholder={t("Вставьте ссылку на видео","Paste a video link")} value={url} disabled={d.busy} onChange={e=>edit(e.target.value)}/>{url?<button type="button" aria-label={t("Очистить","Clear")} onClick={()=>edit("")}><X/></button>:<button type="button" onClick={async()=>{try{edit(await navigator.clipboard.readText())}catch{input.current?.focus();S(t("Вставьте ссылку из меню поля или нажмите Ctrl+V.","Paste from the field menu or press Ctrl+V."))}}}><Clipboard/>{t("Вставить","Paste")}</button>}</div><button className="cta" disabled={d.busy||!online}>{t("Скачать","Download")} <ArrowDownToLine/></button></form>
  {names.length>0&&<div className="sources"><span>{t("Источники","Sources")}</span>{names.map(n=><button key={n} onClick={()=>{P("faq")}}><Globe2/>{n}</button>)}</div>}
- <div role="status">{!online?<p>{t("Нет подключения к интернету.","You are offline.")}</p>:notice&&<p>{notice}</p>}{d.phase==="error"&&<p className="err">{messages[d.error]||t("Сервер временно недоступен. Повторите попытку.","Server temporarily unavailable. Please retry.")}</p>}{d.busy&&<div className="status">{stages[d.phase]} · {d.elapsed}s {d.progress!==null&&<progress max="100" value={d.progress}/>} {d.elapsed>15&&d.phase==="connecting"&&t("Сервер может выходить из спящего режима.","The server may be waking up.")}<button onClick={d.reset}>{t("Отменить","Cancel")}</button></div>}</div>
+ <div role="status">{online&&health==="down"&&<p className="err">{t("Сервис обработки видео сейчас недоступен.","The video processing service is currently unavailable.")}</p>}{!online?<p>{t("Нет подключения к интернету.","You are offline.")}</p>:notice&&<p>{notice}</p>}{d.phase==="error"&&<p className="err">{messages[d.error]||t("Сервер временно недоступен. Повторите попытку.","Server temporarily unavailable. Please retry.")}</p>}{d.busy&&<div className="status">{stages[d.phase]} · {d.elapsed}s {d.progress!==null&&<progress max="100" value={d.progress}/>} {d.elapsed>15&&d.phase==="connecting"&&t("Сервер может выходить из спящего режима.","The server may be waking up.")}<button onClick={d.reset}>{t("Отменить","Cancel")}</button></div>}</div>
  {info&&d.phase==="options"&&<div className="result">{info.thumbnail&&<img src={endpoint("/jobs/"+d.job!.id+"/thumbnail")} alt={t("Кадр видео","Video preview")}/>}<div><b>{info.title}</b><p>{info.platform} · {Math.round(info.duration)} s</p><select aria-label={t("Формат и качество","Format and quality")} value={pick?.id} onChange={e=>O(e.target.value)}>{opts.map(o=><option key={o.id} value={o.id}>{o.format.toUpperCase()} {o.height?o.height+"p":""} {o.size?" · "+(o.size/1e6).toFixed(1)+" MB":""}</option>)}</select></div><button className="cta" onClick={()=>void d.prepare(pick)}>{t("Получить файл","Get file")}</button></div>}
  {d.file&&<p><Check size={15}/> {t("Файл получен.","File received.")} <a href={d.file.url} download={d.file.name}>{t("Сохранить ещё раз","Save again")}</a></p>}</motion.section>
  <div className="promise"><Check/>{t("Без регистрации. Без рекламы. Бесплатно.","No account. No ads. Free.")}</div>
